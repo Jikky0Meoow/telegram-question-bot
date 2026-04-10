@@ -1,34 +1,51 @@
 const express = require('express');
-const app = express();
+const TelegramBot = require('node-telegram-bot-api');
 
+const app = express();
+app.use(express.json());
+
+// Render Port
+const PORT = process.env.PORT || 3000;
+
+// Token
+const token = process.env.TOKEN;
+
+// Webhook URL (سنضعه في Render بعد النشر)
+const WEBHOOK_URL = process.env.WEBHOOK_URL;
+
+// Bot بدون polling
+const bot = new TelegramBot(token);
+
+// Set webhook
+bot.setWebHook(`${WEBHOOK_URL}/bot${token}`);
+
+// Web endpoint for Telegram updates
+app.post(`/bot${token}`, (req, res) => {
+    bot.processUpdate(req.body);
+    res.sendStatus(200);
+});
+
+// Health check
 app.get('/', (req, res) => {
     res.send('Bot is alive');
 });
 
-app.listen(3000, () => {
-    console.log('Server running on port 3000');
-});
+/* =========================
+   YOUR LOGIC (same as before)
+========================= */
 
-const TelegramBot = require('node-telegram-bot-api');
-
-const token = process.env.TOKEN;
-const bot = new TelegramBot(token, { polling: true });
-
-const CHANNEL_ID = '@MedicineQuestions'; // غيّرها
+const CHANNEL_ID = '@CoronaryQuestions';
 
 bot.on('message', async (msg) => {
     const text = msg.text;
     if (!text) return;
 
-    // =========================
-    // 1. Extract title block
-    // =========================
-    const titleMatch = text.match(/🔻{7}\s*\n([\s\S]*?)\n🔻{7}/);
+    const parts = text.split('\n\n');
 
-    if (!titleMatch) return;
+    const title = parts[0].trim();
+    const questionsText = parts.slice(1).join('\n\n').trim();
 
-    const title = titleMatch[1].trim();
-
+    // Title
     const sentTitle = await bot.sendMessage(
         CHANNEL_ID,
         `🔻🔻🔻🔻🔻🔻🔻\n${title}\n🔻🔻🔻🔻🔻🔻🔻`
@@ -36,77 +53,42 @@ bot.on('message', async (msg) => {
 
     try {
         await bot.pinChatMessage(CHANNEL_ID, sentTitle.message_id);
-    } catch (err) {
-        console.log(err.message);
-    }
+    } catch (e) {}
 
-    // =========================
-    // 2. Split questions
-    // =========================
-    const lines = text.split('\n');
+    const questions = questionsText.split(/\n\s*\n/);
 
-    let blocks = [];
-    let current = [];
+    for (let q of questions) {
+        const lines = q.split('\n');
+        if (lines.length < 5) continue;
 
-    for (let line of lines) {
-        if (/^\d+\.\s/.test(line)) {
-            if (current.length) blocks.push(current.join('\n'));
-            current = [line];
-        } else {
-            if (current.length) current.push(line);
-        }
-    }
-
-    if (current.length) blocks.push(current.join('\n'));
-
-    // =========================
-    // 3. Send quizzes
-    // =========================
-    for (let q of blocks) {
-        const qLines = q.split('\n');
-        if (qLines.length < 5) continue;
-
-        const question = qLines[0].replace(/^\d+\.\s*/, '').trim();
+        const question = lines[0].replace(/^\d+\.\s*/, '').trim();
 
         let options = [];
         let correctIndex = -1;
 
         for (let i = 1; i <= 4; i++) {
-            let option = qLines[i];
+            let option = lines[i].replace(/^[A-D]\)\s*/, '').trim();
 
             if (option.includes('✅')) {
                 correctIndex = i - 1;
                 option = option.replace('✅', '').trim();
             }
 
-            options.push(option.replace(/^[A-D]\)\s*/, '').trim());
+            options.push(option);
         }
 
         if (correctIndex === -1) continue;
 
-        try {
-            await bot.sendPoll(
-                CHANNEL_ID,
-                question,
-                options,
-                {
-                    type: 'quiz',
-                    correct_option_id: correctIndex,
-                    is_anonymous: false
-                }
-            );
-        } catch (err) {
-            console.log(err.message);
-        }
+        await bot.sendPoll(CHANNEL_ID, question, options, {
+            type: 'quiz',
+            correct_option_id: correctIndex
+        });
     }
 
-    // =========================
-    // 4. Final message
-    // =========================
-    if (text.includes('تم بحمد الله') || text.includes('✅✅✅')) {
-        await bot.sendMessage(
-            CHANNEL_ID,
-            '✅✅✅ تم بحمد الله ✅✅✅'
-        );
-    }
+    await bot.sendMessage(CHANNEL_ID, '✅✅✅ تم بحمد الله ✅✅✅');
+});
+
+// لازم نسمع على port
+app.listen(PORT, () => {
+    console.log(`Server running on ${PORT}`);
 });
