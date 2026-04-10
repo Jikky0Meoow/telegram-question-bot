@@ -34,7 +34,7 @@ app.get('/', (req, res) => {
    YOUR LOGIC (same as before)
 ========================= */
 
-const CHANNEL_ID = '@CoronaryQuestions';
+const CHANNEL_ID = '@MedicineQuestions';
 
 bot.on('message', async (msg) => {
     const text = msg.text;
