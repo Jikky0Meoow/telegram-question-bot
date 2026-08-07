@@ -14,7 +14,7 @@ const TelegramBot = require('node-telegram-bot-api');
 const token = process.env.TOKEN;
 const bot = new TelegramBot(token, { polling: true });
 
-const CHANNEL_ID = '@MedicineQuestions';
+const CHANNEL_ID = '@hjkhu3b4';
 
 // =====================
 // TITLE DETECTION ONLY
